@@ -104,6 +104,10 @@ def seed_database(
     seen_dishes = set()
 
     with SessionLocal() as db:
+        existing_restaurants = {r.id: r for r in db.query(Restaurant).all()}
+        existing_dishes = {d.id: d for d in db.query(Dish).all()}
+
+        new_restaurants = []
         for row in raw_restaurants:
             rid = str(row.get("id", "")).strip()
             if not rid or rid in seen_restaurants:
@@ -117,7 +121,7 @@ def seed_database(
             if not is_open:
                 report["closed_restaurants"] += 1
 
-            existing = db.get(Restaurant, rid)
+            existing = existing_restaurants.get(rid)
             payload = dict(
                 name=str(row["name"]).strip(),
                 city=str(row["city"]).strip(),
@@ -132,15 +136,18 @@ def seed_database(
                 raw_metadata=dict(row),
             )
             if existing is None:
-                db.add(Restaurant(id=rid, **payload))
+                new_restaurants.append(Restaurant(id=rid, **payload))
                 report["restaurants_inserted"] += 1
             else:
                 for k, v in payload.items():
                     setattr(existing, k, v)
                 report["restaurants_updated"] += 1
 
+        if new_restaurants:
+            db.add_all(new_restaurants)
         db.flush()
 
+        new_dishes = []
         for row in raw_dishes:
             did = str(row.get("id", "")).strip()
             rid = str(row.get("restaurant_id", "")).strip()
@@ -157,7 +164,7 @@ def seed_database(
             jain_friendly = _parse_bool(row.get("jain_friendly"))
             allergens, allergens_known = _parse_allergens(row.get("allergens"))
 
-            existing = db.get(Dish, did)
+            existing = existing_dishes.get(did)
             payload = dict(
                 restaurant_id=rid,
                 name=str(row["name"]).strip(),
@@ -173,13 +180,15 @@ def seed_database(
                 raw_metadata=dict(row),
             )
             if existing is None:
-                db.add(Dish(id=did, **payload))
+                new_dishes.append(Dish(id=did, **payload))
                 report["dishes_inserted"] += 1
             else:
                 for k, v in payload.items():
                     setattr(existing, k, v)
                 report["dishes_updated"] += 1
 
+        if new_dishes:
+            db.add_all(new_dishes)
         db.commit()
 
         report["cities"] = sorted({r[0] for r in db.query(Restaurant.city).distinct().all()})
