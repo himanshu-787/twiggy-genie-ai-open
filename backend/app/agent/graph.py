@@ -25,11 +25,13 @@ MODEL_PRICING_PER_1M = {
     "qwen/qwen3.8-27b": {"input": 0.20, "output": 0.60},
 }
 
-AFFIRMATIVE_PATTERNS = re.compile(
-    r"^\s*(yes|yeah|yep|yup|ok|okay|sure|confirm|confirmed|go ahead|proceed|"
-    r"place\s+(the\s+)?order|order\s+it|place\s+it|book\s+it|haan|ha|kar\s*do|"
-    r"thik\s*hai|confirm\s+order|confirm\s+high\s*value(\s+order)?|yes,?\s*place(\s+the)?\s*order|"
-    r"yes,?\s*confirm)\s*[!.]*\s*$",
+AFFIRMATIVE_WORDS = re.compile(
+    r"^(?:yes|yeah|yep|yup|ok|okay|sure|confirm|confirmed|go|ahead|proceed|please|now|and|the|my|this|place|order|it|book|haan|ha|kar|do|karo|thik|hai|high|value|karna)$",
+    re.IGNORECASE,
+)
+
+CORE_AFFIRMATIVE_TOKEN = re.compile(
+    r"\b(yes|yeah|yep|yup|ok|okay|sure|confirm|confirmed|go\s+ahead|proceed|place\s+(?:the\s+|my\s+|this\s+)?order|order\s+it|place\s+it|book\s+it|haan|kar\s*do|thik\s*hai)\b",
     re.IGNORECASE,
 )
 
@@ -54,11 +56,16 @@ def is_explicit_order_confirmation(user_text: str, session_state: GenieSessionSt
     if session_state.requires_high_value_confirmation and not session_state.high_value_warning_shown:
         return False
     cleaned = (user_text or "").strip()
-    if not cleaned:
+    if not cleaned or "?" in cleaned:
         return False
     if DISQUALIFYING_MODIFIERS.search(cleaned):
         return False
-    return bool(AFFIRMATIVE_PATTERNS.match(cleaned))
+    if not CORE_AFFIRMATIVE_TOKEN.search(cleaned):
+        return False
+    tokens = [tok for tok in re.split(r"[\s,!.:;]+", cleaned) if tok]
+    if not tokens:
+        return False
+    return all(bool(AFFIRMATIVE_WORDS.match(tok)) for tok in tokens)
 
 
 def maybe_extract_explicit_budget_change(user_text: str) -> Optional[int]:

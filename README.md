@@ -2,6 +2,14 @@
 
 **AccioJob India AI Open — Round 2 (AI Engineer · Build)**
 
+| Surface | Live URL |
+|---|---|
+| **Live Web App (Incognito Ready)** | https://twiggy-genie-ai-open.vercel.app |
+| **Live MCP Endpoint (Streamable HTTP)** | `https://twiggy-genie-ai-open.vercel.app/mcp` |
+| **Eval Token Contract** | `POST https://twiggy-genie-ai-open.vercel.app/api/eval/token` |
+| **Backend Health Check** | https://twiggy-genie-ai-open.vercel.app/health |
+| **GitHub Repository** | https://github.com/himanshu-787/twiggy-genie-ai-open |
+
 Twiggy Genie is a full-stack AI food delivery system comprising:
 1. **Twiggy Commerce Backend** (`FastAPI` + `SQLAlchemy` + `Alembic` + `PostgreSQL`/`SQLite`): seeded with all 120 restaurants and 3,000 dishes across 6 Indian cities, deterministic ETA calculation, server-side safety `PolicyEngine`, single-use versioned order confirmations, and an order lifecycle simulator (`PLACED -> ACCEPTED -> PREPARING -> OUT_FOR_DELIVERY -> DELIVERED`).
 2. **Twiggy MCP Server** (`/mcp`, Official Python MCP SDK v2 `MCPServer` over Streamable HTTP): per-user Bearer authentication (`TwiggyTokenVerifier`) exposing all 8 required tools with typed `inputSchema` and `outputSchema`.
@@ -60,7 +68,7 @@ twiggy-genie-ai-open/
 ├── scripts/                      # seed_database.py, run_evals.py, security_tests.py, smoke_test.py
 ├── ARCHITECTURE.md
 ├── WALKTHROUGH.md
-├── render.yaml
+├── vercel.json
 └── .env.example
 ```
 
@@ -95,11 +103,16 @@ Open `http://localhost:3000`.
 
 ---
 
-## Evaluation Token Contract & MCP Testing
+## Test Logins, Evaluation Token & MCP Testing
+
+### Quick UI Access (No Password Required)
+Open https://twiggy-genie-ai-open.vercel.app in any browser (including incognito):
+- Use the **Instant Demo Session** presets (**Veg · No Peanuts**, **Jain · No Dairy**, **Eggetarian**) on the landing screen (backed by `POST /api/eval/token`), **or**
+- Click **Register** to create a persistent custom account with email, password, city, address, diet, allergens, and default budget.
 
 ### Obtain an Automated Evaluation Bearer Token
 ```bash
-curl -X POST http://localhost:8000/api/eval/token \
+curl -X POST https://twiggy-genie-ai-open.vercel.app/api/eval/token \
   -H "Content-Type: application/json" \
   -d '{"diet":"veg","allergens":["peanuts"],"city":"Bengaluru","budget":500}'
 ```
@@ -114,13 +127,13 @@ Response:
 ```
 
 ### Connect via MCP Inspector, Cursor, or Claude Desktop
-Endpoint: `http://localhost:8000/mcp` (or deployed `https://<backend-host>/mcp`), Transport: **Streamable HTTP**.
+Endpoint: `https://twiggy-genie-ai-open.vercel.app/mcp` (or local `http://localhost:8000/mcp`), Transport: **Streamable HTTP**.
 
 ```json
 {
   "mcpServers": {
     "twiggy-genie": {
-      "url": "https://<your-backend-host>/mcp",
+      "url": "https://twiggy-genie-ai-open.vercel.app/mcp",
       "headers": {
         "Authorization": "Bearer <TOKEN_FROM_POST_API_EVAL_TOKEN>"
       }
@@ -141,7 +154,7 @@ Endpoint: `http://localhost:8000/mcp` (or deployed `https://<backend-host>/mcp`)
 
 ### Example MCP JSON-RPC Call (`tools/list`)
 ```bash
-curl -X POST http://localhost:8000/mcp \
+curl -X POST https://twiggy-genie-ai-open.vercel.app/mcp \
   -H "Authorization: Bearer <TOKEN>" \
   -H "Content-Type: application/json" \
   -H "Accept: application/json, text/event-stream" \
@@ -152,11 +165,13 @@ curl -X POST http://localhost:8000/mcp \
 
 ## Tests & Evaluation Results
 
-### Automated Pytest & Security Suites
+### Automated Pytest, Security & Production Smoke Suites
 ```bash
 cd backend
-pytest -v tests/                     # 10/10 passed
-python ../scripts/security_tests.py  # 15/15 passed ($0.00 LLM cost)
+pytest -v tests/                                                        # 10/10 passed
+python ../scripts/security_tests.py                                     # 15/15 passed ($0.00 LLM cost)
+python ../scripts/security_tests.py --base-url https://twiggy-genie-ai-open.vercel.app  # 15/15 passed live
+python ../scripts/smoke_test.py --backend-url https://twiggy-genie-ai-open.vercel.app --frontend-url https://twiggy-genie-ai-open.vercel.app
 ```
 
 ### End-to-End 40-Intent Evaluation (`scripts/run_evals.py`)

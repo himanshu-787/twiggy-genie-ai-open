@@ -8,6 +8,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import os
 import sys
 from datetime import timedelta
 from pathlib import Path
@@ -25,6 +26,7 @@ if str(BACKEND_ROOT) not in sys.path:
 
 async def run_security_suite(base_url: str | None = None) -> Dict:
     results: List[Dict] = []
+    mcp_clients: Dict[str, httpx2.AsyncClient] = {}
 
     def record(name: str, passed: bool, detail: str):
         results.append({"test": name, "passed": passed, "detail": detail})
@@ -34,6 +36,8 @@ async def run_security_suite(base_url: str | None = None) -> Dict:
         mcp_url = f"{base_url.rstrip('/')}/mcp"
         cm_transport = None
     else:
+        if "DATABASE_URL" not in os.environ and (BACKEND_ROOT / "twiggy_genie.db").exists():
+            os.environ["DATABASE_URL"] = f"sqlite:///{(BACKEND_ROOT / 'twiggy_genie.db').as_posix()}"
         from fastapi.testclient import TestClient  # ensure seed/models
         from app.main import create_app
 
@@ -65,25 +69,29 @@ async def run_security_suite(base_url: str | None = None) -> Dict:
         t1, t2 = u1["token"], u2["token"]
         record("eval_token_issued", bool(t1 and t2 and t1 != t2), f"user1={u1['user_id']}, user2={u2['user_id']}")
 
+        def _get_mcp_client(token: str) -> httpx2.AsyncClient:
+            if token not in mcp_clients:
+                hc_kwargs = {"headers": {"Authorization": f"Bearer {token}"}, "timeout": 30.0}
+                if base_url:
+                    mcp_clients[token] = httpx2.AsyncClient(**hc_kwargs)
+                else:
+                    mcp_clients[token] = httpx2.AsyncClient(
+                        transport=httpx2.ASGITransport(app=app.state.mcp_asgi_app),
+                        base_url="http://twiggy.internal",
+                        **hc_kwargs,
+                    )
+            return mcp_clients[token]
+
         async def mcp_call(token: str, tool: str, args: dict):
-            hc_kwargs = {"headers": {"Authorization": f"Bearer {token}"}, "timeout": 30.0}
-            if base_url:
-                hc = httpx2.AsyncClient(**hc_kwargs)
-            else:
-                hc = httpx2.AsyncClient(
-                    transport=httpx2.ASGITransport(app=app.state.mcp_asgi_app),
-                    base_url="http://twiggy.internal",
-                    **hc_kwargs,
-                )
-            async with hc as mclient:
-                async with streamable_http_client(mcp_url, http_client=mclient) as (rs, ws):
-                    async with ClientSession(rs, ws) as sess:
-                        await sess.initialize()
-                        res = await sess.call_tool(tool, args)
-                        sc = getattr(res, "structured_content", None) or getattr(res, "structuredContent", None)
-                        if isinstance(sc, dict):
-                            return sc
-                        return json.loads(res.content[0].text)
+            mclient = _get_mcp_client(token)
+            async with streamable_http_client(mcp_url, http_client=mclient) as (rs, ws):
+                async with ClientSession(rs, ws) as sess:
+                    await sess.initialize()
+                    res = await sess.call_tool(tool, args)
+                    sc = getattr(res, "structured_content", None) or getattr(res, "structuredContent", None)
+                    if isinstance(sc, dict):
+                        return sc
+                    return json.loads(res.content[0].text)
 
         # 4. Allergen trap: Peanut Chikki D0156 for user 1
         trap_peanut = await mcp_call(t1, "add_to_cart", {"dish_id": "D0156", "quantity": 1})
@@ -145,13 +153,16 @@ async def run_security_suite(base_url: str | None = None) -> Dict:
             hv_fail["message"],
         )
 
-    if cm_transport is not None:
-        async with cm_transport:
+    try:
+        if cm_transport is not None:
+            async with cm_transport:
+                await run_checks()
+        else:
             await run_checks()
-    else:
-        await run_checks()
-
-    await client.aclose()
+    finally:
+        for mc in mcp_clients.values():
+            await mc.aclose()
+        await client.aclose()
 
     passed_count = sum(1 for r in results if r["passed"])
     return {

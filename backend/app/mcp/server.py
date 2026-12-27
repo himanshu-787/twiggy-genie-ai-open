@@ -345,6 +345,7 @@ def create_mcp_bundle():
     srv = create_mcp_server()
     asgi = srv.streamable_http_app(
         streamable_http_path="/mcp",
+        json_response=True,
         stateless_http=True,
         transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=False),
     )
