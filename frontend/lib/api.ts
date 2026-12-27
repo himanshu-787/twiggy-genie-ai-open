@@ -1,5 +1,21 @@
-export const API_BASE =
-  (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000").replace(/\/$/, "");
+const RAW_API_URL = process.env.NEXT_PUBLIC_API_URL;
+export const API_BASE = (
+  RAW_API_URL !== undefined
+    ? RAW_API_URL
+    : typeof window !== "undefined" &&
+        !["localhost", "127.0.0.1"].includes(window.location.hostname)
+      ? ""
+      : "http://localhost:8000"
+).replace(/\/$/, "");
+
+export function getMcpEndpoint(): string {
+  const configured = process.env.NEXT_PUBLIC_MCP_URL;
+  if (configured) return configured;
+  if (typeof window !== "undefined") {
+    return API_BASE ? `${API_BASE}/mcp` : `${window.location.origin}/mcp`;
+  }
+  return `${API_BASE || ""}/mcp`;
+}
 
 export const MCP_ENDPOINT =
   process.env.NEXT_PUBLIC_MCP_URL || `${API_BASE}/mcp`;

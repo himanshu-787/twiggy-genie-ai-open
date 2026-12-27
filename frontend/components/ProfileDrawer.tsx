@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import { X, Save, Copy, Check, Terminal } from "lucide-react";
-import { api, MCP_ENDPOINT, UserProfile } from "@/lib/api";
+import { api, getMcpEndpoint, UserProfile } from "@/lib/api";
 
 interface ProfileDrawerProps {
   token: string;
@@ -57,7 +57,7 @@ export function ProfileDrawer({ token, profile, onClose, onUpdated }: ProfileDra
     {
       mcpServers: {
         "twiggy-genie": {
-          url: MCP_ENDPOINT,
+          url: getMcpEndpoint(),
           headers: {
             Authorization: `Bearer ${token}`,
           },

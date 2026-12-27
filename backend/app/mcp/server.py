@@ -112,7 +112,7 @@ def _load_auth_user(db) -> tuple[User, Any]:
 
 def create_mcp_server() -> MCPServer:
     settings = get_settings()
-    base_url = settings.backend_url.rstrip("/")
+    base_url = settings.effective_backend_url
 
     mcp = MCPServer(
         name="twiggy-genie-mcp",

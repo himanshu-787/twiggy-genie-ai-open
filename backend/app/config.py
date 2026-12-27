@@ -1,3 +1,4 @@
+import os
 from functools import lru_cache
 from pathlib import Path
 from typing import List
@@ -33,6 +34,19 @@ class Settings(BaseSettings):
     simulator_enabled: bool = True
     simulator_tick_seconds: int = 3
     order_stage_seconds: int = 12
+
+    @property
+    def is_serverless(self) -> bool:
+        return bool(os.environ.get("VERCEL") or os.environ.get("VERCEL_ENV"))
+
+    @property
+    def effective_backend_url(self) -> str:
+        if self.backend_url and not self.backend_url.startswith("http://localhost"):
+            return self.backend_url.rstrip("/")
+        vercel_host = os.environ.get("VERCEL_PROJECT_PRODUCTION_URL") or os.environ.get("VERCEL_URL")
+        if vercel_host:
+            return f"https://{vercel_host}".rstrip("/")
+        return self.backend_url.rstrip("/")
 
     @property
     def normalized_database_url(self) -> str:

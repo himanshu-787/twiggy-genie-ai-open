@@ -12,24 +12,48 @@ from app.mcp.server import create_mcp_bundle
 from app.simulator.order_simulator import run_order_simulator_loop
 
 
+class ServerlessSafeMCPASGI:
+    """
+    Ensures MCP Streamable HTTP works both under persistent ASGI servers (where FastAPI
+    lifespan initializes session_manager) and serverless runtimes that skip lifespan.
+    """
+
+    def __init__(self, mcp_srv, mcp_asgi):
+        self.mcp_srv = mcp_srv
+        self.mcp_asgi = mcp_asgi
+
+    async def __call__(self, scope, receive, send):
+        if scope.get("type") != "http":
+            return await self.mcp_asgi(scope, receive, send)
+        if getattr(self.mcp_srv.session_manager, "_task_group", None) is not None:
+            return await self.mcp_asgi(scope, receive, send)
+        ephemeral_srv, ephemeral_asgi = create_mcp_bundle()
+        async with ephemeral_srv.session_manager.run():
+            return await ephemeral_asgi(scope, receive, send)
+
+
 def create_app() -> FastAPI:
     settings = get_settings()
     mcp_srv, mcp_asgi = create_mcp_bundle()
+    safe_mcp_asgi = ServerlessSafeMCPASGI(mcp_srv, mcp_asgi)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         stop_event = asyncio.Event()
-        sim_task = asyncio.create_task(run_order_simulator_loop(stop_event))
+        sim_task = None
+        if settings.simulator_enabled and not settings.is_serverless:
+            sim_task = asyncio.create_task(run_order_simulator_loop(stop_event))
         try:
             async with mcp_srv.session_manager.run():
                 yield
         finally:
             stop_event.set()
-            sim_task.cancel()
-            try:
-                await sim_task
-            except asyncio.CancelledError:
-                pass
+            if sim_task is not None:
+                sim_task.cancel()
+                try:
+                    await sim_task
+                except asyncio.CancelledError:
+                    pass
 
     app = FastAPI(
         title=settings.app_name,
@@ -38,11 +62,12 @@ def create_app() -> FastAPI:
         lifespan=lifespan,
     )
     app.state.mcp_server = mcp_srv
-    app.state.mcp_asgi_app = mcp_asgi
+    app.state.mcp_asgi_app = safe_mcp_asgi
 
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origin_list,
+        allow_origin_regex=r"https://.*\.vercel\.app",
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
@@ -70,7 +95,7 @@ def create_app() -> FastAPI:
     app.include_router(chat.router)
 
     # Mount the official MCP Streamable HTTP Starlette app last so /mcp and /.well-known/* resolve cleanly
-    app.mount("/", mcp_asgi)
+    app.mount("/", safe_mcp_asgi)
     return app
 
 
