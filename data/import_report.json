@@ -1,0 +1,30 @@
+{
+  "source_dir": "C:\\Users\\himan\\.gemini\\antigravity\\scratch\\twiggy-genie-ai-open\\data\\raw",
+  "format": "json",
+  "restaurants_read": 120,
+  "dishes_read": 3000,
+  "restaurants_inserted": 120,
+  "restaurants_updated": 0,
+  "dishes_inserted": 3000,
+  "dishes_updated": 0,
+  "skipped_invalid": [],
+  "closed_restaurants": 9,
+  "cities": [
+    "Bengaluru",
+    "Chennai",
+    "Delhi",
+    "Hyderabad",
+    "Mumbai",
+    "Pune"
+  ],
+  "cuisines": [
+    "Biryani",
+    "Chinese",
+    "Desserts",
+    "Healthy",
+    "North Indian",
+    "Seafood",
+    "South Indian",
+    "Street Food"
+  ]
+}
